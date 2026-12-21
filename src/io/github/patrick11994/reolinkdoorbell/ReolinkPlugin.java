@@ -22,9 +22,11 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import me.jxl.kiosk.plugins.KioskPlugin;
 import me.jxl.kiosk.plugins.KsTheme;
+import me.jxl.kiosk.plugins.KsViewContext;
 import me.jxl.kiosk.plugins.OverlayFactory;
 import me.jxl.kiosk.plugins.OverlaySpec;
 import me.jxl.kiosk.plugins.PluginHost;
+import me.jxl.kiosk.plugins.PluginViewFactory;
 import io.github.patrick11994.reolinkdoorbell.RingController.State;
 import io.github.patrick11994.reolinkdoorbell.baichuan.AlarmEvents;
 import io.github.patrick11994.reolinkdoorbell.baichuan.BaichuanClient;
@@ -44,6 +46,8 @@ import io.github.patrick11994.reolinkdoorbell.talk.TalkChannel;
  */
 public final class ReolinkPlugin implements KioskPlugin, RingController.Actions {
     static final String OVERLAY = "doorbell";
+    /** The Doorbell view in Kiosk Satellite's navigation (KS 2026.12.29 and later). */
+    static final String VIEW = "doorbell";
     private static final String ENTITY_EVENT = "ks.ha.entity.";
 
     private volatile PluginHost host;
@@ -52,6 +56,11 @@ public final class ReolinkPlugin implements KioskPlugin, RingController.Actions 
     private volatile Texts texts = Texts.of("Automatic");
     private volatile RingController controller;
     private volatile DoorbellView view;
+    // The Doorbell view: its body, which holds a call screen while the view shows, and whether the call is the view's.
+    private volatile View viewBody;
+    private volatile KsTheme viewTheme;
+    private volatile KsViewContext viewContext;
+    private volatile boolean inView;
     private volatile BaichuanClient events;  // written under this
     private volatile OnvifEvents onvifEvents;  // button presses over ONVIF instead, written under this
     private ScheduledExecutorService ticker;
@@ -190,6 +199,7 @@ public final class ReolinkPlugin implements KioskPlugin, RingController.Actions 
         publishControls();
         screenRestore = new ScreenRestore();
         if (!headless) followScreen(host);
+        if (!headless) registerView(host);
         connect();
     }
 
@@ -309,6 +319,9 @@ public final class ReolinkPlugin implements KioskPlugin, RingController.Actions 
         controller = null;
         view = null;
         viewerOpen = false;
+        inView = false;
+        viewBody = null;
+        viewContext = null;
         synchronized (followed) {
             followed.clear();  // the session's subscriptions end with it
         }
@@ -525,51 +538,30 @@ public final class ReolinkPlugin implements KioskPlugin, RingController.Actions 
                 callMode = new CallMode(app);
             }
         }
+        boolean here = inView && !rang;  // opened by the Doorbell view, which is on screen already
         if (rang && settings.wakeScreen) screenRestore.ring();  // before the wake below changes it
         else screenRestore.forget();  // this call did not wake the screen: nothing to put back
-        if (settings.wakeScreen) {
+        if (settings.wakeScreen && !here) {
             command(h, "stopScreensaver");
             command(h, "screenOn");
         }
         final Texts t = texts;
         final String name = settings.name(t);
-        log("viewer: open (" + (rang ? "ring" : "by hand") + ")");
+        log("viewer: open (" + (rang ? "ring" : here ? "Doorbell view" : "by hand") + ")");
         stopMedia();  // a fresh call: nothing from an earlier one may linger
         callPushToTalk = settings.pushToTalk;
         startStream();
         viewerOpen = true;
         fireTrigger("callScreenOpened");
         followCards(settings);
+        if (here) {
+            View body = viewBody;
+            if (body != null) body.post(() -> showInView(body, state, t, name));
+            return;
+        }
         h.showOverlay(OVERLAY, OverlaySpec.fullScreen().onTop(true).closeOnBack(true), new OverlayFactory() {
             @Override public View create(Context context, KsTheme theme) {
-                RingController c = controller;
-                State current = c == null ? state : c.state();
-                synchronized (ReolinkPlugin.this) {
-                    if (callVolume == null) callVolume = new CallVolume(context);
-                    if (callMode == null) callMode = new CallMode(context);
-                }
-                DoorbellView created = new DoorbellView(context, theme, t, name, current, liveCallVolume, new DoorbellView.Callback() {
-                    @Override public void hangUp() { RingController c = controller; if (c != null) c.hangUp(); }
-                    @Override public void speaker() { RingController c = controller; if (c != null) c.speaker(); }
-                    @Override public void answer() { RingController c = controller; if (c != null) c.answer(); }
-                    @Override public void toggleSpeaker() { RingController c = controller; if (c != null) c.toggleSpeaker(); }
-                    @Override public void toggleMic() { RingController c = controller; if (c != null) c.toggleMic(); }
-                    @Override public void touched() { RingController c = controller; if (c != null) c.touched(); }
-                    @Override public void surfaceReady(Surface surface) { attachVideo(this, surface); }
-                    @Override public void surfaceGone() { detachVideo(this); }
-                    @Override public void volumeChanged(int percent, boolean done) { setCallVolume(percent, done); }
-                    @Override public void cardPressed(Cards.Card card) { runCard(card); }
-                    @Override public void holdToTalk(boolean pressed) { ReolinkPlugin.this.holdToTalk(pressed); }
-                });
-                view = created;  // first, so a state arriving during the replay below reaches this view, not the old one
-                for (Map.Entry<String, Map<?, ?>> known : snapshots.entrySet()) created.entityChanged(known.getKey(), known.getValue());
-                created.setColumnPosition(settings.columnPosition);
-                created.setCallButtons(settings.callButtons);
-                created.setCards(settings.cards);
-                created.setPushToTalk(callPushToTalk);
-                if (c != null) created.update(c.state(), c.speakerOn(), c.micOn());
-                created.setCountdown(countdownStart, countdownMillis);
-                return created;
+                return callScreen(context, theme, state, t, name);
             }
 
             @Override public void onThemeChanged(View changed, KsTheme theme) {
@@ -580,6 +572,38 @@ public final class ReolinkPlugin implements KioskPlugin, RingController.Actions 
                 if (view == destroyed) view = null;
             }
         });
+    }
+
+    /** A call screen for the overlay or the Doorbell view, with the call as it is now. */
+    private DoorbellView callScreen(Context context, KsTheme theme, State state, Texts t, String name) {
+        RingController c = controller;
+        State current = c == null ? state : c.state();
+        synchronized (ReolinkPlugin.this) {
+            if (callVolume == null) callVolume = new CallVolume(context);
+            if (callMode == null) callMode = new CallMode(context);
+        }
+        DoorbellView created = new DoorbellView(context, theme, t, name, current, liveCallVolume, new DoorbellView.Callback() {
+            @Override public void hangUp() { RingController c = controller; if (c != null) c.hangUp(); }
+            @Override public void speaker() { RingController c = controller; if (c != null) c.speaker(); }
+            @Override public void answer() { RingController c = controller; if (c != null) c.answer(); }
+            @Override public void toggleSpeaker() { RingController c = controller; if (c != null) c.toggleSpeaker(); }
+            @Override public void toggleMic() { RingController c = controller; if (c != null) c.toggleMic(); }
+            @Override public void touched() { RingController c = controller; if (c != null) c.touched(); }
+            @Override public void surfaceReady(Surface surface) { attachVideo(this, surface); }
+            @Override public void surfaceGone() { detachVideo(this); }
+            @Override public void volumeChanged(int percent, boolean done) { setCallVolume(percent, done); }
+            @Override public void cardPressed(Cards.Card card) { runCard(card); }
+            @Override public void holdToTalk(boolean pressed) { ReolinkPlugin.this.holdToTalk(pressed); }
+        });
+        view = created;  // first, so a state arriving during the replay below reaches this view, not the old one
+        for (Map.Entry<String, Map<?, ?>> known : snapshots.entrySet()) created.entityChanged(known.getKey(), known.getValue());
+        created.setColumnPosition(settings.columnPosition);
+        created.setCallButtons(settings.callButtons);
+        created.setCards(settings.cards);
+        created.setPushToTalk(callPushToTalk);
+        if (c != null) created.update(c.state(), c.speakerOn(), c.micOn());
+        created.setCountdown(countdownStart, countdownMillis);
+        return created;
     }
 
     @Override public void updateViewer(State state, boolean speakerOn, boolean micOn) {
@@ -601,6 +625,14 @@ public final class ReolinkPlugin implements KioskPlugin, RingController.Actions 
         PluginHost h = host;
         if (h != null) h.hideOverlay(OVERLAY);
         viewerOpen = false;
+        if (inView) {
+            // Hang up or End a call after, in the Doorbell view: the view closes too.
+            inView = false;
+            View body = viewBody;
+            if (body != null) body.post(() -> clearView(body));
+            KsViewContext context = viewContext;
+            if (context != null) context.close();
+        }
         ScreenRestore r = screenRestore;
         ScreenRestore.Before before = r.before();
         String restore = r.close(settings.restoreScreen);
@@ -609,6 +641,79 @@ public final class ReolinkPlugin implements KioskPlugin, RingController.Actions 
         fireTrigger("callScreenClosed");
         followCards(Collections.<Cards.Card>emptyList());
         stopMedia();
+    }
+
+    // The Doorbell view
+
+    /** The Doorbell view, on a Kiosk Satellite that has views: the call screen, opened by hand, while it shows. */
+    private void registerView(PluginHost h) {
+        try {
+            h.registerView(VIEW, new PluginViewFactory() {
+                @Override public View create(Context context, KsTheme theme, KsViewContext shell) {
+                    View body = ViewBody.create(context);
+                    viewBody = body;
+                    viewTheme = theme;
+                    viewContext = shell;
+                    return body;
+                }
+
+                @Override public void onShow(View shown, List<String> args) { showView(); }
+
+                @Override public void onHide(View hidden) { hideView(); }
+
+                @Override public void onThemeChanged(View changed, KsTheme theme) {
+                    viewTheme = theme;
+                    DoorbellView v = view;
+                    if (v != null && inView) v.applyTheme(theme);
+                }
+
+                @Override public void onDestroy(View destroyed) {
+                    if (viewBody != destroyed) return;
+                    hideView();
+                    viewBody = null;
+                    viewContext = null;
+                }
+            });
+        } catch (UnsupportedOperationException | LinkageError older) {
+            log("view: this Kiosk Satellite version has no plugin views");
+        } catch (RuntimeException refused) {
+            log("view: " + refused.getMessage());
+        }
+    }
+
+    /** The view came on screen: open the call by hand, into the view. A call that is on already stays where it is. */
+    private void showView() {
+        RingController c = controller;
+        if (c == null || viewBody == null) return;
+        if (c.state() != State.IDLE) {
+            log("view: a call is on already, on the call screen");
+            return;
+        }
+        inView = true;
+        c.open();
+    }
+
+    /** The view left the screen: its call ends, so the doorbell does not stream to nobody. */
+    private void hideView() {
+        if (!inView) return;
+        inView = false;
+        View body = viewBody;
+        if (body != null) body.post(() -> clearView(body));
+        RingController c = controller;
+        if (c != null) c.hangUp();
+    }
+
+    /** On the main thread: a new call screen in the view's body; the TextureView's surface brings the picture. */
+    private void showInView(View body, State state, Texts t, String name) {
+        if (!inView || viewBody != body) return;
+        clearView(body);
+        ViewBody.show(body, callScreen(body.getContext(), viewTheme, state, t, name));
+    }
+
+    /** On the main thread: the call screen leaves the view, and its surface with it. */
+    private void clearView(View body) {
+        DoorbellView v = view;
+        if (ViewBody.clear(body, v) && view == v) view = null;
     }
 
     // The cards

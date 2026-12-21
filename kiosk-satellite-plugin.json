@@ -11,7 +11,8 @@
   "author": "patrick11994",
   "license": "Apache-2.0",
   "icon": "icon.png",
-  "capabilities": ["overlay", "host.read", "host.control", "entities"],
+  "capabilities": ["overlay", "host.read", "host.control", "entities", "view"],
+  "views": [{"key": "doorbell", "title": "Doorbell", "icon": "mdi:doorbell-video", "layout": "standard"}],
   "headless": true,
   "settings": [
     {"key": "host", "type": "string", "title": "Doorbell address", "default": "", "group": "Doorbell", "description": "IP address or hostname of the doorbell on your network, for example 192.168.1.50. For a doorbell connected to a Reolink NVR, the NVR's address."},
