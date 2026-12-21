@@ -30,7 +30,7 @@ The plugin talks to the doorbell directly on your own network. It needs no Home 
   - During a call, **Microphone** and **Speaker** turn each side on and off, and **End call** hangs up.
 - **Closes by itself** when nobody answers. A ring around **Hang up** shows the time left. A touch starts the time over, and Speaker or Answer stop it.
 - **Open it any time** to look outside. Add the **Open** action to the kiosk menu, a gesture or Home Assistant. Opened by hand, it stays open until you close it.
-- **A Doorbell view** in Kiosk Satellite's navigation, on Kiosk Satellite 2026.12.29 and newer. Place it in **Settings > Navigation** or add it to Quick Controls. While it is on screen, it shows the live picture with your cards and call buttons; swiping away ends the call.
+- **A Doorbell view** in Kiosk Satellite's navigation. Place it in **Settings > Navigation** or add it to Quick Controls. While it is on screen, it shows the live picture with your cards and call buttons; swiping away ends the call.
 - **Quick actions on the call screen.** Cards above the call buttons, styled like Home Assistant's tiles or as round buttons. Each runs an action you pick with the same chooser as Gestures: a Home Assistant service or script, such as opening the door through a relay or toggling the lights, or anything else a gesture can do on the panel, such as opening a dashboard view. A card can also show the live state of a Home Assistant entity, such as a light or a lock. A card for a door or gate can ask to be held, so it never runs by accident.
 - **Your own call buttons.** Put the call buttons in the order you like, add your own, such as *Open door* next to *End call*, or leave Answer and Speaker out for a screen that only shows who is there. Buttons and cards can show only while it rings, or only in a call; they slide into place when that changes.
 - **Pauses the music** if you like: at the ring, or once you listen or talk, and resumes it afterwards.
@@ -43,7 +43,7 @@ The plugin talks to the doorbell directly on your own network. It needs no Home 
 |---|---|
 | **Doorbell** | A Reolink video doorbell on your local network, reachable from the panel. Tested with the **Reolink Video Doorbell PoE**, firmware v3.0.0.6460. Other Reolink doorbells that offer RTSP should work, but have not been tested. The **Video Doorbell WiFi Gen 2** has been reported to work with **Video** set to *Sub*. Its main stream is H.265, which the plugin plays on devices with an H.265 decoder; **Check** says when a device has none. |
 | **On the doorbell** | **RTSP** turned on, and preferably **ONVIF** too. In the Reolink app, go to Settings > Network > Advanced > Server Settings. Video and talking go over Reolink's own protocol (Baichuan, port 9000); RTSP and ONVIF are the fallbacks for doorbells that refuse that, and the **Check** button uses RTSP. A doorbell without Baichuan, such as the Video Doorbell WiFi Gen 2, needs ONVIF for its button presses. The doorbell must be a *local device*, not an *account device*. |
-| **Panel** | Kiosk Satellite **2026.10.42** or newer, Android 8.0 or newer, with a microphone and a speaker. Tested on an RK3576 Android 14 panel. |
+| **Panel** | Kiosk Satellite **2026.12.29** or newer, Android 8.0 or newer, with a microphone and a speaker. Tested on an RK3576 Android 14 panel. |
 
 The cards need Kiosk Satellite's own Home Assistant connection (Settings > Home Assistant); the rest of the plugin works without it.
 
