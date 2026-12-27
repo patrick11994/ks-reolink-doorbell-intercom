@@ -198,6 +198,8 @@ final class Chime {
     /** A marimba bar: the tone, and the bright fourth partial that is gone almost at once. */
     private static final double[][] WOOD = {{1, 1, 0}, {3.93, 0.35, 9}, {9.2, 0.08, 18}};
 
+    /** A clapper's strike on a bell: the higher partials, briefly. */
+    private static final double[][] STRIKE = {{2, 0.5, 0}, {2.76, 0.35, 0}, {3.5, 0.2, 0}};
     /** A music box tine: the tone and a high, quickly fading overtone. */
     private static final double[][] MUSIC_BOX = {{1, 1, 0}, {5.4, 0.25, 6}, {2, 0.15, 1}};
     /** A vibraphone bar: a mellow tone, its fourth partial briefly. */
@@ -232,7 +234,7 @@ final class Chime {
             case "Cuckoo": return notes(new double[][] {{523.25, 0.0}, {440.00, 0.28}, {523.25, 0.9}, {440.00, 1.18}},
                 2.2, 0.025, 4.0, FLUTE);  // C5 A4, twice
             case "Knock": return notes(new double[][] {{150, 0.0}, {150, 0.24}, {150, 0.48}}, 1.2, 0.001, 22, KNUCKLE);
-            case "Classic bell": return hammer(notes(new double[][] {{880.00, 0.0}}, 2.6, 0.002, 0.2, BELL), 1.5, 18);  // A5
+            case "Classic bell": return classicBell(880.00, 2.6, 1.5, 18);  // A5
             case "Soft swell": return notes(new double[][] {{261.63, 0.0}, {329.63, 0.0}, {392.00, 0.0}, {493.88, 0.0}}, 4.5, 1.2, 0.7, withOctave(0.1));  // Cmaj7
             case "Tubular bells": return notes(new double[][] {{440.00, 0.0}, {349.23, 0.8}, {293.66, 1.6}}, 4.4, 0.003, 0.6, BELL);  // A4 F4 D4
             default: return notes(new double[][] {{659.25, 0.0}, {523.25, 0.55}}, 1.8, 0.005, 3.2, withOctave(0.35));  // E5 "ding", C5 "dong"
@@ -246,15 +248,19 @@ final class Chime {
     }
 
     /**
-     * An electric bell: the clapper keeps it ringing, swelling rate times a second, for seconds (a whole number of
-     * swells, so it ends at full ring), then the bell rings out. Smooth swells: a sudden one clicks.
+     * An electric bell: the clapper strikes rate times a second for seconds, a little unevenly, as a real one does. The
+     * bell rings at a steady loudness meanwhile, each strike adding a short metallic tick, then it rings out. Swelling
+     * the whole sound instead sounds like a spinning fan.
      */
-    private static double[] hammer(double[] pcm, double seconds, double rate) {
-        for (int i = 0; i < pcm.length; i++) {
-            double t = i / (double) RATE;
-            pcm[i] *= t < seconds ? 0.65 + 0.35 * Math.cos(2 * Math.PI * rate * t) : Math.exp(-2.8 * (t - seconds));
-        }
-        return peakOne(pcm);
+    private static double[] classicBell(double frequency, double length, double seconds, double rate) {
+        double[] ring = notes(new double[][] {{frequency, 0.0}}, length, 0.002, 0.15, BELL);
+        for (int i = (int) (seconds * RATE); i < ring.length; i++) ring[i] *= Math.exp(-2.8 * (i / (double) RATE - seconds));
+        java.util.Random random = new java.util.Random(40);
+        int strikes = (int) (seconds * rate);
+        double[][] ticks = new double[strikes][];
+        for (int k = 0; k < strikes; k++) ticks[k] = new double[] {frequency, k / rate + (random.nextDouble() - 0.5) * 0.006};
+        for (int i = 0; i < ring.length; i++) ring[i] *= 0.6;
+        return notes(ticks, length, 0.003, 35, STRIKE, ring);
     }
 
     /** Plucked strings, one after the other every step seconds (Karplus-Strong), the same every ring. */
