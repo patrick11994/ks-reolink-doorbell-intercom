@@ -416,7 +416,7 @@ public final class ReolinkPlugin implements KioskPlugin, RingController.Actions 
     private void headlessPress(String why, boolean test) {
         Settings s = settings;
         boolean chime = headlessChime(s, test);
-        if (chime) Chime.play(s.chimeVolume, s.chimeStream, this::log);
+        if (chime) Chime.play(s.chimeVolume, s.chimeStream, s.chimeTune, s.chimeRepeats, this::log);
         log("ring: " + why + (chime ? ", chime only: this device has no screen" : !s.chime ? ", no chime (Play a chime off), no screen"
             : ": off on this device (Ring on this device)"));
         fireTrigger("doorbellPressed");
@@ -620,6 +620,7 @@ public final class ReolinkPlugin implements KioskPlugin, RingController.Actions 
 
     @Override public void closeViewer() {
         log("viewer: close");
+        Chime.stop();
         MusicPause m = music;
         if (m != null) m.setActive(false);
         PluginHost h = host;
@@ -804,6 +805,7 @@ public final class ReolinkPlugin implements KioskPlugin, RingController.Actions 
     }
 
     private void applyAudio(boolean speakerOn, boolean micOn) {
+        if (speakerOn || micOn) Chime.stop();  // someone listens or talks: no more repeats over the door
         log("audio: speaker " + speakerOn + ", microphone " + micOn + (stream == null ? ", no stream" : ""));
         // Before the track and the recorder open, so both start in call mode; left again only when the call ends.
         if ((speakerOn || micOn) && settings.callMode && callMode != null) {
@@ -1319,8 +1321,9 @@ public final class ReolinkPlugin implements KioskPlugin, RingController.Actions 
         MusicPause m = music;
         if (m != null && settings.musicPause.equals("At the ring")) m.setActive(true);
         if (settings.chime) {
-            chimeEnds = System.nanoTime() / 1_000_000 + Chime.MILLIS;
-            Chime.play(settings.chimeVolume, settings.chimeStream, this::log);
+            Settings s = settings;
+            chimeEnds = System.nanoTime() / 1_000_000 + Chime.millis(s.chimeTune);
+            Chime.play(s.chimeVolume, s.chimeStream, s.chimeTune, s.chimeRepeats, this::log);
         }
     }
 
@@ -1464,11 +1467,11 @@ public final class ReolinkPlugin implements KioskPlugin, RingController.Actions 
 
     /** The validated settings as plain fields. */
     static final class Settings {
-        final String host, username, password, streamPath, language, microphone, micRate, musicPause, restoreScreen, chimeStream, talkPath, videoPath, eventsPath;
+        final String host, username, password, streamPath, language, microphone, micRate, musicPause, restoreScreen, chimeStream, chimeTune, talkPath, videoPath, eventsPath;
         private final String name;
         final boolean ring, chime, wakeScreen, speakerAtRing, wakeWordRestore, musicRestore, callMode, pushToTalk;
         final long autoCloseMillis, maxCallMillis;
-        final int callVolume, chimeVolume;
+        final int callVolume, chimeVolume, chimeRepeats;
         final int baichuanPort, rtspPort, onvifPort;  // 9000, 554 and 8000 unless the doorbell uses others (#28)
         final int channel;  // behind an NVR, the doorbell's channel there, counted from 0; 0 for a doorbell reached directly
         final boolean channelValid;  // the Channel field held a number from 1 to 99; otherwise channel is 0 and Check says so
@@ -1498,6 +1501,9 @@ public final class ReolinkPlugin implements KioskPlugin, RingController.Actions 
             chimeVolume = chimeLevel instanceof Number ? Math.max(0, Math.min(100, ((Number) chimeLevel).intValue())) : 40;
             String sound = string(values, "chimeStream");
             chimeStream = java.util.Arrays.asList(Chime.STREAMS).contains(sound) ? sound : "Notifications";
+            chimeTune = Chime.tune(string(values, "chimeTune"));
+            String repeats = string(values, "chimeRepeats");
+            chimeRepeats = repeats.equals("3 times") ? 3 : repeats.equals("Twice") ? 2 : 1;
             String pause = string(values, "musicPause");
             musicPause = pause.equals("At the ring") || pause.equals("At Speaker or Answer") ? pause : "Off";
             String restore = string(values, "restoreScreen");

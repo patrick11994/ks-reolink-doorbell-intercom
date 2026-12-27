@@ -22,6 +22,8 @@ public final class SettingsTest {
     public static void main(String[] args) throws Exception {
         Map<String, Function<ReolinkPlugin.Settings, Object>> parsed = new HashMap<>();
         parsed.put("chimeStream", s -> s.chimeStream);
+        parsed.put("chimeTune", s -> s.chimeTune);
+        parsed.put("chimeRepeats", s -> s.chimeRepeats);
         parsed.put("musicPause", s -> s.musicPause);
         parsed.put("restoreScreen", s -> s.restoreScreen);
         parsed.put("stream", s -> s.streamPath);
