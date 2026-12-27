@@ -89,8 +89,8 @@ Or search for `Reolink Doorbell Intercom` in **Settings > Plugin Manager > Brows
 | Ringing | **Play a chime** | A chime when the button is pressed | on |
 | Ringing | **Chime volume** | How loud the chime itself is, 5 to 100. 40 is a soft chime. | 40 |
 | Ringing | **Chime sound** | Which Android volume the chime follows: *Notifications*, *Media* or *Alarm* | Notifications |
-| Ringing | **Chime tune** | *Ding-dong*, or *Soft two-tone* or *Soft melody*: lower tones that fade out slowly, for a calmer ring | Ding-dong |
-| Ringing | **Chime repeats** | *Once*, *Twice* or *3 times*, with a short pause in between. Speaker or Answer stops it. | Once |
+| Ringing | **Chime tune** | *Ding-dong*, *Soft two-tone*, *Soft melody*, *Single tone*, *Three-tone*, *Westminster*, *Bell*, *Marimba* or *Wind chimes*. Soft two-tone, Soft melody and Single tone are low and fade out slowly, for a calmer ring. | Ding-dong |
+| Ringing | **Chime repeats** | *Once*, *Twice* or *3 times*, one right after the other. Speaker or Answer stops it. | Once |
 | Ringing | **Pause music** | *Off*, *At the ring* or *At Speaker or Answer*. Pauses the kiosk's music during a call and resumes it when the call screen closes, but only music that was playing. Opened by hand, it pauses once Speaker or Microphone is on. | Off |
 | Ringing | **Wake the screen** | Turns the screen on and closes the screensaver on a ring | on |
 | Ringing | **Restore the screen** | *When not answered*, *Always* or *Never*. After a ring woke the screen, turns it off again or starts the screensaver again once the call screen closes, whichever it was doing before. The dashboard stays as it was. *When not answered* skips this when someone pressed Speaker or Answer. | When not answered |

@@ -22,9 +22,11 @@ final class Chime {
     /** The Chime sound setting's options. */
     static final String[] STREAMS = {"Notifications", "Media", "Alarm"};
     /** The Chime tune setting's options; the first is the default. */
-    static final String[] TUNES = {"Ding-dong", "Soft two-tone", "Soft melody"};
-    /** The silence after each round: between repeats, and after the last, so the speaker plays the end before stop. */
+    static final String[] TUNES = {"Ding-dong", "Soft two-tone", "Soft melody", "Single tone", "Three-tone", "Westminster", "Bell", "Marimba", "Wind chimes"};
+    /** The silence after the last round, so the speaker plays the end before stop. */
     private static final double GAP = 0.5;
+    /** A round cut short for the next one fades out over this long, under the next one's start. */
+    private static final double CUT_FADE = 0.15;
     private static final Map<String, double[]> samples = new ConcurrentHashMap<>();  // per tune, peak 1.0
     private static volatile int generation;  // each play and stop: an older chime still playing stops
 
@@ -41,6 +43,40 @@ final class Chime {
      */
     static long millis(String tune) {
         return Math.round((samples(tune(tune)).length / (double) RATE + GAP) * 1000);
+    }
+
+    /** Seconds from one round's start to the next: the soft tunes' slow fade is cut short, so repeats follow on. */
+    private static double period(String tune) {
+        switch (tune) {
+            case "Soft two-tone": return 3.4;  // the second tone has sounded for 2.4 s
+            case "Soft melody": return 3.6;  // the last note has sounded for 1.8 s
+            case "Single tone": return 3.0;
+            case "Three-tone": return 2.6;  // the last tone has sounded for 1.7 s
+            case "Westminster": return 5.0;  // the last note has sounded for 1.2 s
+            case "Bell": return 3.0;
+            case "Marimba": return 2.0;
+            case "Wind chimes": return 3.5;
+            default: return 2.0;  // the dong has sounded for 1.45 s
+        }
+    }
+
+    /** The whole chime, peak 1.0: the rounds, each but the last cut short with a quick fade, and the silence after. */
+    static double[] rounds(String tune, int repeats) {
+        double[] shape = samples(tune);
+        int period = (int) (period(tune) * RATE), fade = (int) (CUT_FADE * RATE);
+        double[] pcm = new double[period * (repeats - 1) + shape.length + (int) (RATE * GAP)];
+        for (int r = 0; r < repeats; r++) {
+            boolean last = r == repeats - 1;
+            int length = last ? shape.length : Math.min(shape.length, period + fade);
+            for (int i = 0; i < length; i++) {
+                double cut = last || i < period ? 1 : 1 - (i - period) / (double) fade;
+                pcm[r * period + i] += shape[i] * cut;
+            }
+        }
+        double peak = 0;
+        for (double v : pcm) peak = Math.max(peak, Math.abs(v));
+        if (peak > 1) for (int i = 0; i < pcm.length; i++) pcm[i] /= peak;  // a fading round under the next one's start
+        return pcm;
     }
 
     /**
@@ -60,13 +96,10 @@ final class Chime {
     }
 
     private static void playNow(int percent, String stream, String tune, int repeats, int mine, Consumer<String> log) {
-        double[] shape = samples(tune);
+        double[] shape = rounds(tune, repeats);
         double gain = PEAK * Math.max(0, Math.min(100, percent)) / 100.0;
-        int round = shape.length + (int) (RATE * GAP);
-        short[] pcm = new short[round * repeats];
-        for (int r = 0; r < repeats; r++) {
-            for (int i = 0; i < shape.length; i++) pcm[r * round + i] = (short) Math.round(shape[i] * gain);
-        }
+        short[] pcm = new short[shape.length];
+        for (int i = 0; i < shape.length; i++) pcm[i] = (short) Math.round(shape[i] * gain);
         int usage = "Media".equals(stream) ? AudioAttributes.USAGE_MEDIA
             : "Alarm".equals(stream) ? AudioAttributes.USAGE_ALARM : AudioAttributes.USAGE_NOTIFICATION_RINGTONE;
         AudioTrack track = null;
@@ -146,26 +179,62 @@ final class Chime {
         return samples.computeIfAbsent(tune, Chime::synthesize);
     }
 
+    /** Pure tones with their octave: {ratio, level, extra decay per second}. */
+    private static double[][] withOctave(double octave) {
+        return new double[][] {{1, 1, 0}, {2, octave, 0}};
+    }
+
+    /** A bell's partials, the hum below and the minor third above among them; the higher ones die away sooner. */
+    private static final double[][] BELL = {{0.5, 0.35, 0}, {1, 1, 0}, {1.19, 0.45, 0.6}, {1.5, 0.3, 0.9}, {2, 0.35, 1.2}, {2.5, 0.15, 1.8}, {3, 0.1, 2.4}};
+    /** A marimba bar: the tone, and the bright fourth partial that is gone almost at once. */
+    private static final double[][] WOOD = {{1, 1, 0}, {3.93, 0.35, 9}, {9.2, 0.08, 18}};
+
     /** One round of the tune, peak 1.0. */
     static double[] synthesize(String tune) {
         switch (tune) {
             // Low, nearly pure tones with a soft start and a slow fade, after the examples in #40; a little of the
             // octave above, so small tablet speakers still play them.
-            case "Soft two-tone": return notes(new double[][] {{349.23, 0.0}, {293.66, 1.0}}, 4.2, 0.12, 0.9, 0.2);  // F4, D4
-            case "Soft melody": return notes(new double[][] {{261.63, 0.0}, {329.63, 0.6}, {392.00, 1.2}, {329.63, 1.8}}, 4.2, 0.12, 1.0, 0.2);  // C4 E4 G4 E4
-            default: return notes(new double[][] {{659.25, 0.0}, {523.25, 0.55}}, 1.8, 0.005, 3.2, 0.35);  // E5 "ding", C5 "dong"
+            case "Soft two-tone": return notes(new double[][] {{349.23, 0.0}, {293.66, 1.0}}, 4.2, 0.12, 0.9, withOctave(0.2));  // F4, D4
+            case "Soft melody": return notes(new double[][] {{261.63, 0.0}, {329.63, 0.6}, {392.00, 1.2}, {329.63, 1.8}}, 4.2, 0.12, 1.0, withOctave(0.2));  // C4 E4 G4 E4
+            case "Single tone": return notes(new double[][] {{392.00, 0.0}}, 3.5, 0.03, 0.9, withOctave(0.2));  // G4
+            case "Three-tone": return notes(new double[][] {{392.00, 0.0}, {493.88, 0.45}, {587.33, 0.9}}, 3.0, 0.008, 1.4, withOctave(0.3));  // G4 B4 D5
+            case "Westminster": return notes(new double[][] {{659.25, 0.0}, {523.25, 0.5}, {587.33, 1.0}, {392.00, 1.5},
+                {392.00, 2.3}, {587.33, 2.8}, {659.25, 3.3}, {523.25, 3.8}}, 6.0, 0.005, 1.2, withOctave(0.3));  // E5 C5 D5 G4, G4 D5 E5 C5
+            case "Bell": return notes(new double[][] {{440.00, 0.0}}, 4.0, 0.003, 0.8, BELL);  // A4
+            case "Marimba": return notes(new double[][] {{523.25, 0.0}, {659.25, 0.18}, {783.99, 0.36}, {1046.50, 0.54}}, 2.0, 0.002, 3.5, WOOD);  // C5 E5 G5 C6
+            case "Wind chimes": return notes(windChimes(), 4.0, 0.002, 1.3, BELL);
+            default: return notes(new double[][] {{659.25, 0.0}, {523.25, 0.55}}, 1.8, 0.005, 3.2, withOctave(0.35));  // E5 "ding", C5 "dong"
         }
     }
 
-    /** Notes of {frequency, start}, each a tone with its octave, rising over attack seconds and fading at decay per second. */
-    private static double[] notes(double[][] notes, double length, double attack, double decay, double octave) {
+    /** A few high notes of a pentatonic scale at uneven times, the same every ring. */
+    private static double[][] windChimes() {
+        double[] scale = {1046.50, 1174.66, 1318.51, 1567.98, 1760.00};  // C6 D6 E6 G6 A6
+        java.util.Random random = new java.util.Random(40);
+        double[][] notes = new double[7][];
+        double at = 0;
+        for (int n = 0; n < notes.length; n++) {
+            notes[n] = new double[] {scale[random.nextInt(scale.length)], at};
+            at += 0.2 + random.nextDouble() * 0.3;
+        }
+        return notes;
+    }
+
+    /**
+     * Notes of {frequency, start}, each made of partials {ratio, level, extra decay}, rising over attack seconds and
+     * fading at decay per second.
+     */
+    private static double[] notes(double[][] notes, double length, double attack, double decay, double[][] partials) {
         double[] pcm = new double[(int) (RATE * length)];
         for (double[] note : notes) {
             int start = (int) (note[1] * RATE);
             for (int i = start; i < pcm.length; i++) {
                 double t = (i - start) / (double) RATE;
-                double envelope = Math.exp(-decay * t) * Math.min(1, t / attack);
-                pcm[i] += envelope * (Math.sin(2 * Math.PI * note[0] * t) + octave * Math.sin(2 * Math.PI * note[0] * 2 * t));
+                double rise = Math.min(1, t / attack), value = 0;
+                for (double[] partial : partials) {
+                    value += partial[1] * Math.exp(-(decay + partial[2]) * t) * Math.sin(2 * Math.PI * note[0] * partial[0] * t);
+                }
+                pcm[i] += rise * value;
             }
         }
         int fade = RATE / 5;  // the last 0.2 s down to silence: no click where the round ends
