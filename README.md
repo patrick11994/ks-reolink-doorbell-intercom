@@ -233,6 +233,7 @@ The call screen, the messages, the readings and the Check button's results can b
 | --- | --- | --- | --- |
 | Nederlands | 100% (96 of 96) | – | [`nl.properties`](https://github.com/patrick11994/ks-reolink-doorbell-intercom/blob/main/assets/i18n/nl.properties) |
 | Português (Brasil) | 92% (89 of 96) | – | [`pt-BR.properties`](https://github.com/patrick11994/ks-reolink-doorbell-intercom/blob/main/assets/i18n/pt-BR.properties) |
+| Português (Portugal) | 100% (96 of 96) | – | [`pt-PT.properties`](https://github.com/patrick11994/ks-reolink-doorbell-intercom/blob/main/assets/i18n/pt-PT.properties) |
 | Deutsch | 73% (71 of 96) | – | [`de.properties`](https://github.com/patrick11994/ks-reolink-doorbell-intercom/blob/main/assets/i18n/de.properties) |
 | Français | 92% (89 of 96) | – | [`fr.properties`](https://github.com/patrick11994/ks-reolink-doorbell-intercom/blob/main/assets/i18n/fr.properties) |
 | Hrvatski | 85% (82 of 96) | – | [`hr.properties`](https://github.com/patrick11994/ks-reolink-doorbell-intercom/blob/main/assets/i18n/hr.properties) |
