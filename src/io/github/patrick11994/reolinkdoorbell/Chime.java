@@ -62,7 +62,7 @@ final class Chime {
             case "Glass": return 2.8;
             case "Cuckoo": return 2.4;
             case "Knock": return 2.4;
-            case "Classic bell": return 2.6;
+            case "Classic bell": return 2.3;
             case "Soft swell": return 4.0;
             case "Tubular bells": return 4.0;
             default: return 2.0;  // the dong has sounded for 1.45 s
@@ -198,8 +198,8 @@ final class Chime {
     /** A marimba bar: the tone, and the bright fourth partial that is gone almost at once. */
     private static final double[][] WOOD = {{1, 1, 0}, {3.93, 0.35, 9}, {9.2, 0.08, 18}};
 
-    /** A clapper's strike on a bell: the higher partials, briefly. */
-    private static final double[][] STRIKE = {{2, 0.5, 0}, {2.76, 0.35, 0}, {3.5, 0.2, 0}};
+    /** A clapper's strike on a bell: the tone and its metallic partials, the higher ones shorter. */
+    private static final double[][] STRIKE = {{1, 1, 0}, {2, 0.5, 10}, {2.76, 0.35, 15}, {3.5, 0.2, 20}};
     /** A music box tine: the tone and a high, quickly fading overtone. */
     private static final double[][] MUSIC_BOX = {{1, 1, 0}, {5.4, 0.25, 6}, {2, 0.15, 1}};
     /** A vibraphone bar: a mellow tone, its fourth partial briefly. */
@@ -234,7 +234,7 @@ final class Chime {
             case "Cuckoo": return notes(new double[][] {{523.25, 0.0}, {440.00, 0.28}, {523.25, 0.9}, {440.00, 1.18}},
                 2.2, 0.025, 4.0, FLUTE);  // C5 A4, twice
             case "Knock": return notes(new double[][] {{150, 0.0}, {150, 0.24}, {150, 0.48}}, 1.2, 0.001, 22, KNUCKLE);
-            case "Classic bell": return classicBell(880.00, 2.6, 1.5, 18);  // A5
+            case "Classic bell": return classicBell(880.00, 1.9, 1.5, 18);  // A5
             case "Soft swell": return notes(new double[][] {{261.63, 0.0}, {329.63, 0.0}, {392.00, 0.0}, {493.88, 0.0}}, 4.5, 1.2, 0.7, withOctave(0.1));  // Cmaj7
             case "Tubular bells": return notes(new double[][] {{440.00, 0.0}, {349.23, 0.8}, {293.66, 1.6}}, 4.4, 0.003, 0.6, BELL);  // A4 F4 D4
             default: return notes(new double[][] {{659.25, 0.0}, {523.25, 0.55}}, 1.8, 0.005, 3.2, withOctave(0.35));  // E5 "ding", C5 "dong"
@@ -248,19 +248,15 @@ final class Chime {
     }
 
     /**
-     * An electric bell: the clapper strikes rate times a second for seconds, a little unevenly, as a real one does. The
-     * bell rings at a steady loudness meanwhile, each strike adding a short metallic tick, then it rings out. Swelling
-     * the whole sound instead sounds like a spinning fan.
+     * An electric bell: only the clapper's strikes, rate times a second for seconds and a little unevenly, as a real
+     * one does, each a short metallic hit at the bell's pitch.
      */
     private static double[] classicBell(double frequency, double length, double seconds, double rate) {
-        double[] ring = notes(new double[][] {{frequency, 0.0}}, length, 0.002, 0.15, BELL);
-        for (int i = (int) (seconds * RATE); i < ring.length; i++) ring[i] *= Math.exp(-2.8 * (i / (double) RATE - seconds));
         java.util.Random random = new java.util.Random(40);
         int strikes = (int) (seconds * rate);
-        double[][] ticks = new double[strikes][];
-        for (int k = 0; k < strikes; k++) ticks[k] = new double[] {frequency, k / rate + (random.nextDouble() - 0.5) * 0.006};
-        for (int i = 0; i < ring.length; i++) ring[i] *= 0.6;
-        return notes(ticks, length, 0.003, 35, STRIKE, ring);
+        double[][] hits = new double[strikes][];
+        for (int k = 0; k < strikes; k++) hits[k] = new double[] {frequency, k / rate + (random.nextDouble() - 0.5) * 0.006};
+        return notes(hits, length, 0.003, 22, STRIKE);
     }
 
     /** Plucked strings, one after the other every step seconds (Karplus-Strong), the same every ring. */
