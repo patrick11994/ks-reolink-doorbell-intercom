@@ -22,7 +22,7 @@ final class Chime {
     /** The Chime sound setting's options. */
     static final String[] STREAMS = {"Notifications", "Media", "Alarm"};
     /** The Chime tune setting's options; the first is the default. */
-    static final String[] TUNES = {"Ding-dong", "Soft two-tone", "Soft melody", "Single tone", "Three-tone", "Westminster", "Bell", "Marimba", "Wind chimes", "Music box", "Vibraphone", "Harp", "Glass", "Cuckoo", "Knock", "Classic bell", "Soft swell", "Tubular bells"};
+    static final String[] TUNES = {"Ding-dong", "Soft two-tone", "Soft melody", "Single tone", "Three-tone", "Westminster", "Bell", "Marimba", "Wind chimes", "Music box", "Vibraphone", "Harp", "Glass", "Cuckoo", "Knock", "Electric bell", "Soft swell", "Tubular bells"};
     /** The silence after the last round, so the speaker plays the end before stop. */
     private static final double GAP = 0.5;
     /** A round cut short for the next one fades out over this long, under the next one's start. */
@@ -62,7 +62,7 @@ final class Chime {
             case "Glass": return 2.8;
             case "Cuckoo": return 2.4;
             case "Knock": return 2.4;
-            case "Classic bell": return 2.3;
+            case "Electric bell": return 2.3;
             case "Soft swell": return 4.0;
             case "Tubular bells": return 4.0;
             default: return 2.0;  // the dong has sounded for 1.45 s
@@ -234,7 +234,7 @@ final class Chime {
             case "Cuckoo": return notes(new double[][] {{523.25, 0.0}, {440.00, 0.28}, {523.25, 0.9}, {440.00, 1.18}},
                 2.2, 0.025, 4.0, FLUTE);  // C5 A4, twice
             case "Knock": return notes(new double[][] {{150, 0.0}, {150, 0.24}, {150, 0.48}}, 1.2, 0.001, 22, KNUCKLE);
-            case "Classic bell": return classicBell(880.00, 1.9, 1.5, 18);  // A5
+            case "Electric bell": return classicBell(880.00, 1.9, 1.5, 18);  // A5
             case "Soft swell": return notes(new double[][] {{261.63, 0.0}, {329.63, 0.0}, {392.00, 0.0}, {493.88, 0.0}}, 4.5, 1.2, 0.7, withOctave(0.1));  // Cmaj7
             case "Tubular bells": return notes(new double[][] {{440.00, 0.0}, {349.23, 0.8}, {293.66, 1.6}}, 4.4, 0.003, 0.6, BELL);  // A4 F4 D4
             default: return notes(new double[][] {{659.25, 0.0}, {523.25, 0.55}}, 1.8, 0.005, 3.2, withOctave(0.35));  // E5 "ding", C5 "dong"
