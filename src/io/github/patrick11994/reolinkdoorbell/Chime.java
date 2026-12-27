@@ -22,7 +22,7 @@ final class Chime {
     /** The Chime sound setting's options. */
     static final String[] STREAMS = {"Notifications", "Media", "Alarm"};
     /** The Chime tune setting's options; the first is the default. */
-    static final String[] TUNES = {"Ding-dong", "Soft two-tone", "Soft melody", "Single tone", "Three-tone", "Westminster", "Bell", "Marimba", "Wind chimes", "Music box", "Vibraphone", "Harp", "Glass", "Cuckoo", "Knock", "Electric bell", "Soft swell", "Tubular bells"};
+    static final String[] TUNES = {"Ding-dong", "Soft two-tone", "Soft melody", "Single tone", "Three-tone", "Westminster", "Bell", "Marimba", "Wind chimes", "Music box", "Vibraphone", "Harp", "Glass", "Cuckoo", "Knock", "Electric bell", "Soft swell", "Tubular bells", "Auld Lang Syne", "Countdown", "Champagne"};
     /** The silence after the last round, so the speaker plays the end before stop. */
     private static final double GAP = 0.5;
     /** A round cut short for the next one fades out over this long, under the next one's start. */
@@ -65,6 +65,9 @@ final class Chime {
             case "Electric bell": return 2.3;
             case "Soft swell": return 4.0;
             case "Tubular bells": return 4.0;
+            case "Auld Lang Syne": return 6.0;
+            case "Countdown": return 3.6;
+            case "Champagne": return 3.4;
             default: return 2.0;  // the dong has sounded for 1.45 s
         }
     }
@@ -237,6 +240,12 @@ final class Chime {
             case "Electric bell": return classicBell(880.00, 1.9, 1.5, 18);  // A5
             case "Soft swell": return notes(new double[][] {{261.63, 0.0}, {329.63, 0.0}, {392.00, 0.0}, {493.88, 0.0}}, 4.5, 1.2, 0.7, withOctave(0.1));  // Cmaj7
             case "Tubular bells": return notes(new double[][] {{440.00, 0.0}, {349.23, 0.8}, {293.66, 1.6}}, 4.4, 0.003, 0.6, BELL);  // A4 F4 D4
+            // New Year. Auld Lang Syne (1788, public domain): "Should auld acquaintance be forgot, and never brought to mind".
+            case "Auld Lang Syne": return notes(new double[][] {{523.25, 0.0}, {698.46, 0.32}, {698.46, 0.80}, {698.46, 0.96}, {880.00, 1.28},
+                {783.99, 1.60}, {698.46, 2.08}, {783.99, 2.24}, {880.00, 2.56}, {698.46, 2.88}, {698.46, 3.36}, {880.00, 3.52},
+                {1046.50, 3.84}, {1174.66, 4.16}}, 5.8, 0.003, 1.6, BELL);  // C5, F5 F5 F5 A5, G5 F5 G5 A5, F5 F5 A5 C6, D6
+            case "Countdown": return countdown();
+            case "Champagne": return champagne();
             default: return notes(new double[][] {{659.25, 0.0}, {523.25, 0.55}}, 1.8, 0.005, 3.2, withOctave(0.35));  // E5 "ding", C5 "dong"
         }
     }
@@ -257,6 +266,49 @@ final class Chime {
         double[][] hits = new double[strikes][];
         for (int k = 0; k < strikes; k++) hits[k] = new double[] {frequency, k / rate + (random.nextDouble() - 0.5) * 0.006};
         return notes(hits, length, 0.003, 22, STRIKE);
+    }
+
+    /** pcm times gain, as a layer under the next notes. */
+    private static double[] scaled(double[] pcm, double gain) {
+        for (int i = 0; i < pcm.length; i++) pcm[i] *= gain;
+        return pcm;
+    }
+
+    /** Three beeps, "3, 2, 1", then a bright C major chord with a little sparkle above it. */
+    private static double[] countdown() {
+        double length = 3.6;
+        double[] beeps = scaled(notes(new double[][] {{880.00, 0.0}, {880.00, 0.6}, {880.00, 1.2}}, length, 0.005, 10, FLUTE), 2.5);
+        double[] chord = scaled(notes(new double[][] {{523.25, 1.8}, {659.25, 1.8}, {783.99, 1.8}, {1046.50, 1.8}}, length, 0.004, 1.2, withOctave(0.3), beeps), 1.6);
+        return notes(new double[][] {{1046.50, 1.95}, {1318.51, 2.1}, {1567.98, 2.25}, {1318.51, 2.45}}, length, 0.002, 3, GLASS, chord);  // C6 E6 G6 E6
+    }
+
+    /**
+     * A cork's soft pop, the fizz of champagne with its tiny crackles, then two glasses clinking, the same every ring.
+     * The pop is a falling tone more than a bang, so it does not startle.
+     */
+    private static double[] champagne() {
+        double length = 3.2;
+        double[] pcm = new double[(int) (RATE * length) - RATE / 5];
+        java.util.Random random = new java.util.Random(40);
+        double phase = 0, smooth = 0, previous = 0, crackle = 0;
+        for (int i = 0; i < pcm.length; i++) {
+            double t = i / (double) RATE;
+            double noise = random.nextDouble() * 2 - 1;
+            if (t >= 0.05 && t < 0.25) {  // the pop: a tone falling from 400 to 150 Hz, and a puff of air
+                double u = t - 0.05;
+                phase += 2 * Math.PI * (150 + 250 * Math.exp(-u / 0.012)) / RATE;
+                smooth += (noise - smooth) * 0.15;
+                pcm[i] += Math.min(1, u / 0.002) * (Math.exp(-u * 40) * Math.sin(phase) + 0.5 * Math.exp(-u * 90) * smooth);
+            }
+            if (t >= 0.15) {  // the fizz: a soft hiss with tiny crackles, fading
+                double u = t - 0.15, level = 0.07 * Math.exp(-u * 0.9) * Math.min(1, u / 0.15);
+                if (random.nextDouble() < 0.0006) crackle = level * 2.5;
+                crackle *= 0.97;
+                pcm[i] += level * (noise - previous) * 0.5 + crackle * (random.nextDouble() * 2 - 1);
+            }
+            previous = noise;
+        }
+        return notes(new double[][] {{1318.51, 1.3}, {1396.91, 1.45}}, length, 0.001, 2.5, GLASS, scaled(pcm, 0.8));  // E6, F6
     }
 
     /** Plucked strings, one after the other every step seconds (Karplus-Strong), the same every ring. */
