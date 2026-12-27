@@ -16,6 +16,10 @@ public final class ChimeTest {
             for (double v : pcm) peak = Math.max(peak, Math.abs(v));
             if (Math.abs(peak - 1) > 1e-9) throw new AssertionError(tune + " peaks at " + peak);
             if (Math.abs(pcm[pcm.length - 1]) > 1e-9) throw new AssertionError(tune + " does not end in silence");
+            // No clicks: the loudest tone, 1760 Hz, moves at most 2 * pi * 1760 / 24000 = 0.46 between samples.
+            for (int i = 1; i < pcm.length; i++) {
+                if (Math.abs(pcm[i] - pcm[i - 1]) > 0.6) throw new AssertionError(tune + " jumps at " + i / 24000.0 + " s");
+            }
         }
         // Repeats follow on: a second round starts before the first one's slow fade is over, and the whole ends in silence.
         double[] once = Chime.rounds("Soft two-tone", 1), twice = Chime.rounds("Soft two-tone", 2);

@@ -232,7 +232,7 @@ final class Chime {
             case "Cuckoo": return notes(new double[][] {{523.25, 0.0}, {440.00, 0.28}, {523.25, 0.9}, {440.00, 1.18}},
                 2.2, 0.025, 4.0, FLUTE);  // C5 A4, twice
             case "Knock": return notes(new double[][] {{150, 0.0}, {150, 0.24}, {150, 0.48}}, 1.2, 0.001, 22, KNUCKLE);
-            case "Classic bell": return hammer(notes(new double[][] {{880.00, 0.0}}, 2.4, 0.002, 0.4, BELL), 1.6, 18);  // A5
+            case "Classic bell": return hammer(notes(new double[][] {{880.00, 0.0}}, 2.6, 0.002, 0.2, BELL), 1.5, 18);  // A5
             case "Soft swell": return notes(new double[][] {{261.63, 0.0}, {329.63, 0.0}, {392.00, 0.0}, {493.88, 0.0}}, 4.5, 1.2, 0.7, withOctave(0.1));  // Cmaj7
             case "Tubular bells": return notes(new double[][] {{440.00, 0.0}, {349.23, 0.8}, {293.66, 1.6}}, 4.4, 0.003, 0.6, BELL);  // A4 F4 D4
             default: return notes(new double[][] {{659.25, 0.0}, {523.25, 0.55}}, 1.8, 0.005, 3.2, withOctave(0.35));  // E5 "ding", C5 "dong"
@@ -245,11 +245,14 @@ final class Chime {
         return peakOne(pcm);
     }
 
-    /** An electric bell: the clapper strikes rate times a second for seconds, then the bell rings out. */
+    /**
+     * An electric bell: the clapper keeps it ringing, swelling rate times a second, for seconds (a whole number of
+     * swells, so it ends at full ring), then the bell rings out. Smooth swells: a sudden one clicks.
+     */
     private static double[] hammer(double[] pcm, double seconds, double rate) {
         for (int i = 0; i < pcm.length; i++) {
             double t = i / (double) RATE;
-            if (t < seconds) pcm[i] *= 0.5 + 0.5 * Math.exp(-12 * ((t * rate) % 1));
+            pcm[i] *= t < seconds ? 0.65 + 0.35 * Math.cos(2 * Math.PI * rate * t) : Math.exp(-2.8 * (t - seconds));
         }
         return peakOne(pcm);
     }
@@ -261,6 +264,14 @@ final class Chime {
         for (int n = 0; n < frequencies.length; n++) {
             double[] string = new double[(int) Math.round(RATE / frequencies[n])];
             for (int k = 0; k < string.length; k++) string[k] = random.nextDouble() * 2 - 1;
+            // Softened first, as a finger plucks rather than a pick: a raw noise burst clicks.
+            for (int pass = 0; pass < 4; pass++) {
+                double[] soft = new double[string.length];
+                for (int k = 0; k < string.length; k++) {
+                    soft[k] = 0.25 * string[(k + string.length - 1) % string.length] + 0.5 * string[k] + 0.25 * string[(k + 1) % string.length];
+                }
+                string = soft;
+            }
             int start = (int) (n * step * RATE);
             for (int i = start, k = 0; i < pcm.length; i++, k = (k + 1) % string.length) {
                 pcm[i] += string[k];
