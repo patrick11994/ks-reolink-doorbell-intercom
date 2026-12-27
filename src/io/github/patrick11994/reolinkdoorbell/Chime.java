@@ -22,7 +22,7 @@ final class Chime {
     /** The Chime sound setting's options. */
     static final String[] STREAMS = {"Notifications", "Media", "Alarm"};
     /** The Chime tune setting's options; the first is the default. */
-    static final String[] TUNES = {"Ding-dong", "Soft two-tone", "Soft melody", "Single tone", "Three-tone", "Westminster", "Bell", "Marimba", "Wind chimes"};
+    static final String[] TUNES = {"Ding-dong", "Soft two-tone", "Soft melody", "Single tone", "Three-tone", "Westminster", "Bell", "Marimba", "Wind chimes", "Music box", "Vibraphone", "Harp", "Glass", "Cuckoo", "Knock", "Classic bell", "Soft swell", "Tubular bells"};
     /** The silence after the last round, so the speaker plays the end before stop. */
     private static final double GAP = 0.5;
     /** A round cut short for the next one fades out over this long, under the next one's start. */
@@ -56,6 +56,15 @@ final class Chime {
             case "Bell": return 3.0;
             case "Marimba": return 2.0;
             case "Wind chimes": return 3.5;
+            case "Music box": return 3.2;
+            case "Vibraphone": return 3.0;
+            case "Harp": return 2.6;
+            case "Glass": return 2.8;
+            case "Cuckoo": return 2.4;
+            case "Knock": return 2.4;
+            case "Classic bell": return 2.6;
+            case "Soft swell": return 4.0;
+            case "Tubular bells": return 4.0;
             default: return 2.0;  // the dong has sounded for 1.45 s
         }
     }
@@ -189,6 +198,17 @@ final class Chime {
     /** A marimba bar: the tone, and the bright fourth partial that is gone almost at once. */
     private static final double[][] WOOD = {{1, 1, 0}, {3.93, 0.35, 9}, {9.2, 0.08, 18}};
 
+    /** A music box tine: the tone and a high, quickly fading overtone. */
+    private static final double[][] MUSIC_BOX = {{1, 1, 0}, {5.4, 0.25, 6}, {2, 0.15, 1}};
+    /** A vibraphone bar: a mellow tone, its fourth partial briefly. */
+    private static final double[][] VIBES = {{1, 1, 0}, {4, 0.12, 5}, {10, 0.03, 12}};
+    /** A tapped glass: pure, with an inharmonic ring above. */
+    private static final double[][] GLASS = {{1, 1, 0}, {2.32, 0.18, 1.5}, {4.25, 0.06, 3}};
+    /** A soft flute-like tone, as a cuckoo clock's pipes. */
+    private static final double[][] FLUTE = {{1, 1, 0}, {2, 0.12, 0}, {3, 0.05, 0}};
+    /** A knuckle on a wooden door: a low thud with a woody crack that dies at once. */
+    private static final double[][] KNUCKLE = {{1, 1, 0}, {2.3, 0.6, 15}, {3.9, 0.4, 30}, {7.1, 0.25, 60}};
+
     /** One round of the tune, peak 1.0. */
     static double[] synthesize(String tune) {
         switch (tune) {
@@ -203,8 +223,51 @@ final class Chime {
             case "Bell": return notes(new double[][] {{440.00, 0.0}}, 4.0, 0.003, 0.8, BELL);  // A4
             case "Marimba": return notes(new double[][] {{523.25, 0.0}, {659.25, 0.18}, {783.99, 0.36}, {1046.50, 0.54}}, 2.0, 0.002, 3.5, WOOD);  // C5 E5 G5 C6
             case "Wind chimes": return notes(windChimes(), 4.0, 0.002, 1.3, BELL);
+            case "Music box": return notes(new double[][] {{783.99, 0.0}, {1046.50, 0.25}, {1318.51, 0.5}, {1174.66, 0.75}, {1046.50, 1.0}, {1318.51, 1.5}},
+                3.0, 0.002, 2.2, MUSIC_BOX);  // G5 C6 E6 D6 C6, E6
+            case "Vibraphone": return tremolo(notes(new double[][] {{523.25, 0.0}, {659.25, 0.0}, {392.00, 0.8}, {493.88, 0.8}},
+                3.4, 0.004, 0.9, VIBES), 5.5, 0.35);  // C5 and E5, then G4 and B4
+            case "Harp": return plucks(new double[] {261.63, 329.63, 392.00, 523.25, 659.25, 783.99}, 0.09, 3.0);  // C4 to G5, upward
+            case "Glass": return notes(new double[][] {{987.77, 0.0}, {1318.51, 0.35}}, 3.0, 0.002, 0.9, GLASS);  // B5, E6
+            case "Cuckoo": return notes(new double[][] {{523.25, 0.0}, {440.00, 0.28}, {523.25, 0.9}, {440.00, 1.18}},
+                2.2, 0.025, 4.0, FLUTE);  // C5 A4, twice
+            case "Knock": return notes(new double[][] {{150, 0.0}, {150, 0.24}, {150, 0.48}}, 1.2, 0.001, 22, KNUCKLE);
+            case "Classic bell": return hammer(notes(new double[][] {{880.00, 0.0}}, 2.4, 0.002, 0.4, BELL), 1.6, 18);  // A5
+            case "Soft swell": return notes(new double[][] {{261.63, 0.0}, {329.63, 0.0}, {392.00, 0.0}, {493.88, 0.0}}, 4.5, 1.2, 0.7, withOctave(0.1));  // Cmaj7
+            case "Tubular bells": return notes(new double[][] {{440.00, 0.0}, {349.23, 0.8}, {293.66, 1.6}}, 4.4, 0.003, 0.6, BELL);  // A4 F4 D4
             default: return notes(new double[][] {{659.25, 0.0}, {523.25, 0.55}}, 1.8, 0.005, 3.2, withOctave(0.35));  // E5 "ding", C5 "dong"
         }
+    }
+
+    /** pcm with its loudness swinging rate times a second by depth, as a vibraphone's motor does. */
+    private static double[] tremolo(double[] pcm, double rate, double depth) {
+        for (int i = 0; i < pcm.length; i++) pcm[i] *= 1 - depth * (0.5 + 0.5 * Math.sin(2 * Math.PI * rate * i / RATE));
+        return peakOne(pcm);
+    }
+
+    /** An electric bell: the clapper strikes rate times a second for seconds, then the bell rings out. */
+    private static double[] hammer(double[] pcm, double seconds, double rate) {
+        for (int i = 0; i < pcm.length; i++) {
+            double t = i / (double) RATE;
+            if (t < seconds) pcm[i] *= 0.5 + 0.5 * Math.exp(-12 * ((t * rate) % 1));
+        }
+        return peakOne(pcm);
+    }
+
+    /** Plucked strings, one after the other every step seconds (Karplus-Strong), the same every ring. */
+    private static double[] plucks(double[] frequencies, double step, double length) {
+        double[] pcm = new double[(int) (RATE * length) - RATE / 5];  // notes() adds the last 0.2 s back as its fade
+        java.util.Random random = new java.util.Random(40);
+        for (int n = 0; n < frequencies.length; n++) {
+            double[] string = new double[(int) Math.round(RATE / frequencies[n])];
+            for (int k = 0; k < string.length; k++) string[k] = random.nextDouble() * 2 - 1;
+            int start = (int) (n * step * RATE);
+            for (int i = start, k = 0; i < pcm.length; i++, k = (k + 1) % string.length) {
+                pcm[i] += string[k];
+                string[k] = 0.996 * 0.5 * (string[k] + string[(k + 1) % string.length]);
+            }
+        }
+        return notes(new double[0][], length, 1, 0, withOctave(0), pcm);
     }
 
     /** A few high notes of a pentatonic scale at uneven times, the same every ring. */
@@ -225,7 +288,12 @@ final class Chime {
      * fading at decay per second.
      */
     private static double[] notes(double[][] notes, double length, double attack, double decay, double[][] partials) {
-        double[] pcm = new double[(int) (RATE * length)];
+        return notes(notes, length, attack, decay, partials, new double[0]);
+    }
+
+    /** As above, on top of base: sound made otherwise, such as plucked strings. */
+    private static double[] notes(double[][] notes, double length, double attack, double decay, double[][] partials, double[] base) {
+        double[] pcm = java.util.Arrays.copyOf(base, (int) (RATE * length));
         for (double[] note : notes) {
             int start = (int) (note[1] * RATE);
             for (int i = start; i < pcm.length; i++) {
@@ -239,6 +307,11 @@ final class Chime {
         }
         int fade = RATE / 5;  // the last 0.2 s down to silence: no click where the round ends
         for (int i = 0; i < fade; i++) pcm[pcm.length - 1 - i] *= i / (double) fade;
+        return peakOne(pcm);
+    }
+
+    /** pcm scaled to peak 1.0, so every tune is as loud at the same Chime volume. */
+    private static double[] peakOne(double[] pcm) {
         double peak = 0;
         for (double v : pcm) peak = Math.max(peak, Math.abs(v));
         for (int i = 0; i < pcm.length; i++) pcm[i] /= peak;
